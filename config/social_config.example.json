@@ -1,0 +1,15 @@
+{
+  "freesound_api_key": "",
+  "youtube": {
+    "enabled": false,
+    "client_secrets_file": "O:\\drama-auto-studio\\config\\youtube_client_secret.json",
+    "token_file": "O:\\drama-auto-studio\\config\\youtube_token.json",
+    "privacy_status": "private"
+  },
+  "instagram": {
+    "enabled": false,
+    "ig_user_id": "",
+    "access_token": "",
+    "public_base_url": ""
+  }
+}

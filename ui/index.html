@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Drama Studio (AI Director + Verifier)</title>
+  <style>
+    :root {
+      --bg: #090c12;
+      --panel: #121722;
+      --panel-2: #182030;
+      --border: #263248;
+      --text: #e8eef8;
+      --muted: #92a2bc;
+      --accent: #7c6cff;
+      --accent-h: #9385ff;
+      --ok: #2ecc71;
+      --warn: #f39c12;
+      --err: #e74c3c;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #1a2d24; color: var(--ok); border: 1px solid #2a533f; font-weight: 600; }
+    .stats { font-size: 12px; color: var(--muted); }
+    .container { max-width: 1220px; margin: 20px auto; padding: 0 18px 40px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tab-btn { background: var(--panel); color: var(--muted); border: 1px solid var(--border); padding: 10px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .card h2 { margin: 0 0 12px; font-size: 16px; }
+    .hidden { display: none; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+    input, select {
+      width: 100%; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; color: var(--text); font-size: 14px;
+    }
+    .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    button.primary {
+      margin-top: 14px; width: 100%; padding: 12px; border: none; border-radius: 10px;
+      background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+    button.primary:hover { background: var(--accent-h); }
+    button.primary:disabled, button.secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary {
+      margin-top: 10px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel-2); color: var(--text); font-weight: 600; cursor: pointer;
+    }
+    button.danger { padding: 7px 12px; border: 1px solid #6e2b2b; border-radius: 8px; background: #3a1818; color: #ff9c9c; font-weight: 600; cursor: pointer; }
+    pre.logs {
+      background: #070a0f; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+      height: 360px; overflow-y: auto; font-size: 12px; color: #b7c4d8; margin: 0; white-space: pre-wrap; word-break: break-word;
+    }
+    .pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+    .pill.ok { color: var(--ok); border-color: #28573f; }
+    .pill.warn { color: var(--warn); border-color: #6b4b16; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .gallery-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+    .gallery-item video { width: 100%; border-radius: 6px; display: block; }
+    .item-box { padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); margin-bottom: 8px; font-size: 13px; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      Autonomous Drama Studio
+      <span class="badge">Offline • Qwen2.5 Director + Qwen2-VL Verifier • O:\drama-auto-studio</span>
+    </div>
+    <div class="stats" id="headerStats">Loading...</div>
+  </header>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('control', this)">Daily Auto Producer</button>
+      <button class="tab-btn" onclick="switchTab('editor', this)">AI Editor (Add Music)</button>
+      <button class="tab-btn" onclick="switchTab('chat', this)">Chat with AI Manager</button>
+      <button class="tab-btn" onclick="switchTab('queue', this)">15–30 Ep Queue</button>
+      <button class="tab-btn" onclick="switchTab('reports', this)">AI Quality Reports</button>
+      <button class="tab-btn" onclick="switchTab('episodes', this)">Produced Episodes</button>
+    </div>
+
+    <div id="mainGrid" class="grid">
+      <div>
+        <!-- CONTROL TAB -->
+        <div id="tab-control" class="card">
+          <h2>AI-Managed Daily Production (1 Episode / Day)</h2>
+          <div class="hint">
+            Uses <b>Qwen2.5-3B</b> to write 15–30 episode arcs (dark stylized noir art + varied camera angles), renders with <b>Wan 2.1 (1.3B) + Kokoro TTS + Normalized Music</b>, and verifies every clip with <b>Qwen2-VL-2B</b>.
+          </div>
+          <div class="row">
+            <div>
+              <label>Story Topic (used when starting a new 15-ep series)</label>
+              <input id="rTopic" placeholder="Leave blank for AI to invent a mystery drama" />
+            </div>
+            <div>
+              <label>Kokoro Voice</label>
+              <select id="rVoice">
+                <option value="auto" selected>Auto (Varied by Series)</option>
+                <option value="bm_george">George (British Dramatic Male)</option>
+                <option value="am_adam">Adam (Deep Male)</option>
+                <option value="am_michael">Michael (Resonant Male)</option>
+                <option value="af_bella">Bella (Expressive Female)</option>
+                <option value="bf_emma">Emma (British Dramatic Female)</option>
+                <option value="af_heart">Heart (Warm Female)</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-3">
+            <div>
+              <label>Episodes / Story</label>
+              <select id="rEpisodes">
+                <option value="0" selected>AI Decides (15–30 Eps)</option>
+                <option value="15">15 Episodes</option>
+                <option value="20">20 Episodes</option>
+                <option value="25">25 Episodes</option>
+                <option value="30">30 Episodes</option>
+              </select>
+            </div>
+            <div>
+              <label>Clips / Episode (6–10)</label>
+              <input id="rClips" type="number" min="6" max="10" value="8" />
+            </div>
+            <div>
+              <label>Diffusion Steps</label>
+              <input id="rSteps" type="number" min="10" max="40" value="26" />
+            </div>
+          </div>
+          <div class="row-3">
+            <div>
+              <label>Video Engine</label>
+              <select id="rEngine">
+                <option value="auto" selected>Auto (Wan 2.1 if ready)</option>
+                <option value="wan21">Wan 2.1 1.3B (High Quality 9:16)</option>
+                <option value="animatediff">AnimateDiff (Fast)</option>
+              </select>
+            </div>
+            <div>
+              <label>AI Verifier Min Score (1–10)</label>
+              <input id="rMinScore" type="number" min="3" max="9" value="5" />
+            </div>
+            <div>
+              <label>Auto-Retries per Failed Clip</label>
+              <input id="rRetries" type="number" min="0" max="2" value="1" />
+            </div>
+          </div>
+          <button class="primary" id="btnRunDaily" onclick="runAutoNow()">Run Next Episode Now (Full AI Pipeline)</button>
+          <button class="secondary" id="btnGenSeries" onclick="generateSeriesOnly()">Pre-Generate 15-Episode Story Only</button>
+
+          <hr style="border-color: var(--border); margin: 18px 0;" />
+          <h2>Windows Daily Schedule (No Extra Apps)</h2>
+          <div class="row">
+            <div>
+              <label>Daily Post Time (24h)</label>
+              <input id="sTime" value="09:00" />
+            </div>
+            <div style="display:flex; align-items:flex-end; gap:8px;">
+              <button class="secondary" style="margin:0; flex:1;" onclick="sched('install')">Enable Daily</button>
+              <button class="secondary" style="margin:0;" onclick="sched('status')">Status</button>
+              <button class="danger" onclick="sched('remove')">Disable</button>
+            </div>
+          </div>
+          <div class="hint" id="schedMsg"></div>
+
+          <hr style="border-color: var(--border); margin: 18px 0;" />
+          <h2>AI Background Music (Offline MusicGen + Free Online CC0)</h2>
+          <div class="row">
+            <div>
+              <label>Mood / Scene Music Prompt</label>
+              <input id="mPrompt" value="dark suspenseful cinematic piano and soft cello underscore, no vocals" />
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button class="secondary" id="btnMusic" style="margin:0; width:100%;" onclick="genMusic()">Generate Music Track</button>
+            </div>
+          </div>
+          <div class="hint" id="musicList"></div>
+        </div>
+
+        <!-- CHAT WITH AI MANAGER TAB -->
+        <div id="tab-chat" class="card hidden">
+          <h2>Chat with AI Studio Manager (Qwen2.5-1.5B)</h2>
+          <div class="hint">Ask how the pipeline/queue is going, brainstorm plots, or save story inspirations for the next 15–30 episode series.</div>
+          <div id="chatBox" style="height:280px; overflow-y:auto; background:#070a0f; border:1px solid var(--border); border-radius:8px; padding:10px; margin:10px 0; font-size:13px;"></div>
+          <div style="display:flex; gap:8px;">
+            <input id="chatInput" placeholder="Ask about status or pitch a story idea..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button class="primary" id="btnChat" style="margin:0; width:auto; padding:0 18px;" onclick="sendChat()">Send</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button class="secondary" style="margin:0;" onclick="saveChatIdea()">Save Input as Next Story Inspiration</button>
+            <button class="secondary" style="margin:0;" onclick="genSeriesFromChat()">Generate 15–30 Ep Series From Input</button>
+          </div>
+          <div class="hint" id="inspList" style="margin-top:8px;"></div>
+        </div>
+
+        <!-- AI EDITOR TAB -->
+        <div id="tab-editor" class="card hidden">
+          <h2>AI Post-Editor (Add Music &amp; Voice Boost to Any Episode)</h2>
+          <div class="hint">Reads the episode's description &amp; script with <b>Qwen2.5-1.5B</b>, fetches/generates matching background music, boosts quiet voiceover, and remuxes instantly with zero video quality loss.</div>
+          <label>Select Produced Episode</label>
+          <select id="eEpisode"></select>
+          <label>Use Existing Track (Optional — leave "Auto AI" to pick from episode description)</label>
+          <select id="eMusicFile"><option value="">Auto AI (Match Episode Description)</option></select>
+          <label>Or Type Custom Music Prompt (Optional)</label>
+          <input id="eMusicPrompt" placeholder="Leave blank for AI Director to decide from description..." />
+          <div class="row">
+            <div>
+              <label>Voice Boost (1.0 = original, 2.0 = punchier mobile audio)</label>
+              <input id="eVoiceBoost" type="number" step="0.1" min="0.8" max="3.5" value="2.0" />
+            </div>
+            <div>
+              <label>Music Volume (0.05 – 0.30)</label>
+              <input id="eMusicVol" type="number" step="0.02" min="0.05" max="0.30" value="0.14" />
+            </div>
+          </div>
+          <button class="primary" id="btnEditor" onclick="applyEditor()">AI Edit &amp; Add Background Music</button>
+          <div id="editorPreview" style="margin-top:14px;"></div>
+        </div>
+
+        <!-- QUEUE TAB -->
+        <div id="tab-queue" class="card hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 style="margin:0;">15-Episode Story Queue</h2>
+            <button class="secondary" style="margin:0;" onclick="refreshState()">Refresh</button>
+          </div>
+          <div id="queueList" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+
+        <!-- REPORTS TAB -->
+        <div id="tab-reports" class="card hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 style="margin:0;">AI Visual Verifier Reports (Qwen2-VL-2B)</h2>
+            <button class="secondary" style="margin:0;" onclick="refreshState()">Refresh</button>
+          </div>
+          <div id="reportsList" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: LIVE LOGS -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="margin:0;" id="jobStatus">Pipeline Status: Ready</h2>
+          <button class="danger hidden" id="btnCancel" onclick="cancelJob()">Stop</button>
+        </div>
+        <pre class="logs" id="jobLogs">Ready.</pre>
+      </div>
+    </div>
+
+    <!-- EPISODES GALLERY TAB -->
+    <div id="tab-episodes" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0;">Produced Episodes (1080×1920)</h2>
+        <button class="secondary" style="margin:0;" onclick="refreshState()">Refresh</button>
+      </div>
+      <div class="gallery-grid" id="epGallery"></div>
+    </div>
+  </div>
+
+  <script>
+    let pollTimer = null;
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const grid = document.getElementById('mainGrid');
+      const eps = document.getElementById('tab-episodes');
+      ['control', 'editor', 'chat', 'queue', 'reports'].forEach(t => document.getElementById('tab-' + t).classList.add('hidden'));
+
+      if (name === 'episodes') {
+        grid.classList.add('hidden');
+        eps.classList.remove('hidden');
+        refreshState();
+      } else {
+        eps.classList.add('hidden');
+        grid.classList.remove('hidden');
+        document.getElementById('tab-' + name).classList.remove('hidden');
+      }
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        alert(err.detail || 'Request failed');
+        throw new Error(err.detail || 'Request failed');
+      }
+      return res.json();
+    }
+
+    function startPolling() { if (!pollTimer) pollTimer = setInterval(pollJob, 1500); }
+    function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+    async function refreshState() {
+      const data = await api('/api/state');
+      const pendingCount = data.queue.filter(e => e.status === 'pending').length;
+      document.getElementById('headerStats').textContent =
+        `Director: ${data.director_ready ? 'Ready' : 'Missing'} | Verifier: ${data.verifier_ready ? 'Ready' : 'Missing'} | Wan 2.1: ${data.wan_ready ? 'Ready' : 'Downloading'} | Pending Eps: ${pendingCount}`;
+
+      document.getElementById('musicList').textContent = data.music_files && data.music_files.length
+        ? `Cached tracks (${data.music_files.length}): ${data.music_files.join(', ')}`
+        : 'No tracks generated yet — episodes auto-generate mood music on first run.';
+
+      const pendingIdeas = (data.inspirations || []).filter(i => i.status === 'pending');
+      document.getElementById('inspList').textContent = pendingIdeas.length
+        ? `Saved story inspirations (${pendingIdeas.length}): ${pendingIdeas.map(i => '"' + i.idea + '"').join(' • ')}`
+        : 'No pending story inspirations saved yet.';
+
+      const eEp = document.getElementById('eEpisode');
+      const prevEp = eEp.value;
+      eEp.innerHTML = data.episodes_urls.length
+        ? data.episodes_urls.map(u => { const n = u.split('/').pop(); return `<option value="${n}">${n}</option>`; }).join('')
+        : '<option value="">No episodes yet</option>';
+      if (prevEp) eEp.value = prevEp;
+
+      const eMus = document.getElementById('eMusicFile');
+      const prevMus = eMus.value;
+      eMus.innerHTML = '<option value="">Auto AI (Match Episode Description)</option>' +
+        (data.music_files || []).map(f => `<option value="${f}">${f}</option>`).join('');
+      if (prevMus) eMus.value = prevMus;
+
+      const qEl = document.getElementById('queueList');
+      qEl.innerHTML = data.queue.length ? data.queue.map(ep => {
+        const scText = ep.scenes && ep.scenes.length ? `${ep.scenes.length} clips scripted` : `Outline ready (scenes written on-demand)`;
+        return `<div class="item-box">
+          <strong>${ep.title}</strong> <span class="pill ${ep.status === 'ready' || ep.status === 'posted' ? 'ok' : ''}">${ep.status}</span><br/>
+          <span class="hint">${scText} • ${ep.episode_id}</span>
+        </div>`;
+      }).join('') : '<span class="hint">Queue empty. Click "Run Next Episode Now" or "Pre-Generate 15-Episode Story Only".</span>';
+
+      const rEl = document.getElementById('reportsList');
+      rEl.innerHTML = data.reports.length ? data.reports.map(rep => {
+        const fr = rep.final_reel_check || {};
+        return `<div class="item-box">
+          <strong>${rep.title}</strong> <span class="pill ok">Avg ${rep.avg_clip_score}/10</span> <span class="pill">${rep.passed_clips}/${rep.clips_count} passed</span><br/>
+          <span class="hint">Final MP4: ${fr.width}×${fr.height} @ ${fr.fps}fps • ${fr.duration_sec}s • Audio: ${fr.has_audio}</span>
+        </div>`;
+      }).join('') : '<span class="hint">No verification reports yet.</span>';
+
+      const gEl = document.getElementById('epGallery');
+      gEl.innerHTML = data.episodes_urls.length ? data.episodes_urls.map(u => {
+        const fname = u.split('/').pop();
+        const nice = fname.replace(/\.mp4$/i, '').replace(/_/g, ' ');
+        return `<div class="gallery-item"><video src="${u}" controls></video><div style="font-weight:600; font-size:13px; margin-top:6px;">${nice}</div><div class="hint" style="margin-top:2px;">${fname}</div></div>`;
+      }).join('') : '<span class="hint">No produced episodes yet.</span>';
+
+      updateJobUI(data.job);
+    }
+
+    function updateJobUI(job) {
+      document.getElementById('jobStatus').textContent = `Pipeline Status: ${job.job_type} — ${job.status}`;
+      const logsEl = document.getElementById('jobLogs');
+      logsEl.textContent = job.logs.length ? job.logs.join('\n') : 'Ready.';
+      logsEl.scrollTop = logsEl.scrollHeight;
+
+      const busy = job.running;
+      document.getElementById('btnRunDaily').disabled = busy;
+      document.getElementById('btnGenSeries').disabled = busy;
+      const btnEd = document.getElementById('btnEditor');
+      if (btnEd) btnEd.disabled = busy;
+      document.getElementById('btnCancel').classList.toggle('hidden', !busy);
+      if (busy) startPolling(); else stopPolling();
+    }
+
+    async function pollJob() {
+      try {
+        const job = await api('/api/job');
+        const wasBusy = document.getElementById('btnRunDaily').disabled;
+        updateJobUI(job);
+        if (wasBusy && !job.running) refreshState();
+      } catch (_) {}
+    }
+
+    async function generateSeriesOnly() {
+      await api('/api/series/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: document.getElementById('rTopic').value || null,
+          episodes: parseInt(document.getElementById('rEpisodes').value, 10),
+          clips: parseInt(document.getElementById('rClips').value, 10),
+        }),
+      });
+      pollJob();
+    }
+
+    async function runAutoNow() {
+      await api('/api/auto/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic: document.getElementById('rTopic').value || null,
+          episodes: parseInt(document.getElementById('rEpisodes').value, 10),
+          clips: parseInt(document.getElementById('rClips').value, 10),
+          voice: document.getElementById('rVoice').value,
+          video_engine: document.getElementById('rEngine').value,
+          steps: parseInt(document.getElementById('rSteps').value, 10),
+          min_score: parseInt(document.getElementById('rMinScore').value, 10),
+          max_retries: parseInt(document.getElementById('rRetries').value, 10),
+        }),
+      });
+      pollJob();
+    }
+
+    async function sched(action) {
+      const res = await api('/api/scheduler', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          time: document.getElementById('sTime').value || '09:00',
+          clips: parseInt(document.getElementById('rClips').value, 10),
+          episodes: parseInt(document.getElementById('rEpisodes').value, 10),
+        }),
+      });
+      document.getElementById('schedMsg').textContent = res.message;
+    }
+
+    let chatHistory = [];
+
+    function appendChat(role, text) {
+      const box = document.getElementById('chatBox');
+      const who = role === 'user' ? 'You' : 'AI Manager';
+      const color = role === 'user' ? '#93a8ff' : '#2ecc71';
+      const div = document.createElement('div');
+      div.style.marginBottom = '10px';
+      div.innerHTML = `<b style="color:${color};">${who}:</b> <span style="white-space:pre-wrap;"></span>`;
+      div.querySelector('span').textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById('chatInput');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      inp.value = '';
+      appendChat('user', msg);
+      document.getElementById('btnChat').disabled = true;
+      try {
+        const res = await api('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg, history: chatHistory }),
+        });
+        chatHistory.push({ role: 'user', content: msg }, { role: 'assistant', content: res.reply });
+        appendChat('assistant', res.reply);
+      } finally {
+        document.getElementById('btnChat').disabled = false;
+      }
+    }
+
+    async function saveChatIdea() {
+      const inp = document.getElementById('chatInput');
+      const idea = inp.value.trim();
+      if (!idea) return alert('Type your story idea in the chat box first.');
+      await api('/api/inspirations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idea }),
+      });
+      appendChat('assistant', `Saved your story inspiration for the next series: "${idea}"`);
+      inp.value = '';
+      refreshState();
+    }
+
+    async function genSeriesFromChat() {
+      const idea = document.getElementById('chatInput').value.trim();
+      if (!idea) return alert('Type your story idea in the chat box first.');
+      document.getElementById('rTopic').value = idea;
+      await generateSeriesOnly();
+      appendChat('assistant', `Started generating a 15–30 episode series inspired by: "${idea}". Check Live Logs on the right!`);
+    }
+
+    async function applyEditor() {
+      const ep = document.getElementById('eEpisode').value;
+      if (!ep) return alert('No episode available.');
+      await api('/api/editor/apply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          episode: ep,
+          music_file: document.getElementById('eMusicFile').value || null,
+          music_prompt: document.getElementById('eMusicPrompt').value || null,
+          voice_boost: parseFloat(document.getElementById('eVoiceBoost').value),
+          music_volume: parseFloat(document.getElementById('eMusicVol').value),
+        }),
+      });
+      document.getElementById('editorPreview').innerHTML = '';
+      pollJob();
+    }
+
+    async function genMusic() {
+      const prompt = document.getElementById('mPrompt').value.trim();
+      if (!prompt) return;
+      await api('/api/music/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt }),
+      });
+      pollJob();
+    }
+
+    async function cancelJob() {
+      await api('/api/job/cancel', { method: 'POST' });
+      pollJob();
+    }
+
+    refreshState();
+  </script>
+</body>
+</html>

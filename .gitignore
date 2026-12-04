@@ -1,0 +1,43 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local AI models, HuggingFace cache, and weights (large binaries)
+models/
+hf_cache/
+*.safetensors
+*.bin
+*.pth
+*.pt
+*.onnx
+*.gguf
+
+# Secrets & local runtime credentials (use config/social_config.example.json as template)
+config/social_config.json
+config/youtube_client_secret.json
+config/youtube_token.json
+*.env
+.env*
+
+# Generated outputs, logs, and user runtime state
+outputs/
+data/music/
+data/stories/
+data/stories_queue.json
+data/inspiration_notes.json
+*.mp4
+*.mp3
+*.wav
+*.m4a
+*.ogg
+*.log
+*.tmp
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
